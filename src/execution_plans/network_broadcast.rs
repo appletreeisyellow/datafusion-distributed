@@ -6,7 +6,7 @@ use crate::worker::WorkerConnectionPool;
 use datafusion::common::internal_datafusion_err;
 use datafusion::error::DataFusionError;
 use datafusion::execution::{SendableRecordBatchStream, TaskContext};
-use datafusion::physical_expr_common::metrics::MetricsSet;
+use datafusion::physical_plan::metrics::MetricsSet;
 use datafusion::physical_plan::stream::RecordBatchStreamAdapter;
 use datafusion::physical_plan::{
     DisplayAs, DisplayFormatType, ExecutionPlan, Partitioning, PlanProperties,
@@ -201,8 +201,8 @@ impl ExecutionPlan for NetworkBroadcastExec {
         self
     }
 
-    fn properties(&self) -> &Arc<PlanProperties> {
-        &self.properties
+    fn properties(&self) -> &PlanProperties {
+        self.properties.as_ref()
     }
 
     fn children(&self) -> Vec<&Arc<dyn ExecutionPlan>> {

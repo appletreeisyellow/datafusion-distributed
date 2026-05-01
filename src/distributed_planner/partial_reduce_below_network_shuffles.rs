@@ -1,14 +1,7 @@
-use crate::NetworkBoundaryExt;
-use crate::common::require_one_child;
 use crate::distributed_planner::distributed_config::DistributedConfig;
 use datafusion::common::DataFusionError;
-use datafusion::common::tree_node::{Transformed, TreeNode};
 use datafusion::config::ConfigOptions;
-use datafusion::physical_expr::Partitioning;
 use datafusion::physical_plan::ExecutionPlan;
-use datafusion::physical_plan::aggregates::{AggregateExec, AggregateMode, PhysicalGroupBy};
-use datafusion::physical_plan::expressions::Column;
-use datafusion::physical_plan::repartition::RepartitionExec;
 use std::sync::Arc;
 
 /// Inserts [`AggregateMode::PartialReduce`] above the hash [`RepartitionExec`] in each
@@ -18,86 +11,10 @@ pub(crate) fn partial_reduce_below_network_shuffles(
     plan: Arc<dyn ExecutionPlan>,
     cfg: &ConfigOptions,
 ) -> Result<Arc<dyn ExecutionPlan>, DataFusionError> {
-    if !DistributedConfig::from_config_options(cfg)?.partial_reduce {
-        return Ok(plan);
-    }
-
-    let transformed = plan.transform_up(|plan| {
-        if !plan.is_network_boundary() {
-            return Ok(Transformed::no(plan));
-        }
-
-        let child = require_one_child(plan.children())?;
-
-        let Some(repartition) = child.as_any().downcast_ref::<RepartitionExec>() else {
-            return Ok(Transformed::no(plan));
-        };
-
-        if !matches!(repartition.partitioning(), Partitioning::Hash(_, _)) {
-            return Ok(Transformed::no(plan));
-        }
-
-        let grandchild = require_one_child(repartition.children())?;
-
-        let Some(agg) = grandchild.as_any().downcast_ref::<AggregateExec>() else {
-            return Ok(Transformed::no(plan));
-        };
-
-        if *agg.mode() != AggregateMode::Partial {
-            return Ok(Transformed::no(plan));
-        }
-
-        // Group-by columns in the Partial output schema appear at indices 0..N-1.
-        let partial_reduce_group_by = {
-            let orig = agg.group_expr();
-            let exprs = orig
-                .expr()
-                .iter()
-                .enumerate()
-                .map(|(i, (_, name))| {
-                    (
-                        std::sync::Arc::new(Column::new(name, i))
-                            as std::sync::Arc<dyn datafusion::physical_expr::PhysicalExpr>,
-                        name.clone(),
-                    )
-                })
-                .collect();
-            let null_exprs = orig
-                .null_expr()
-                .iter()
-                .enumerate()
-                .map(|(i, (_, name))| {
-                    (
-                        std::sync::Arc::new(Column::new(name, i))
-                            as std::sync::Arc<dyn datafusion::physical_expr::PhysicalExpr>,
-                        name.clone(),
-                    )
-                })
-                .collect();
-            PhysicalGroupBy::new(
-                exprs,
-                null_exprs,
-                orig.groups().to_vec(),
-                orig.has_grouping_set(),
-            )
-        };
-
-        // PartialReduce wraps the existing RepartitionExec, running on
-        // hash-partitioned data where same keys are already in the same partition.
-        let partial_reduce: Arc<dyn ExecutionPlan> = Arc::new(AggregateExec::try_new(
-            AggregateMode::PartialReduce,
-            partial_reduce_group_by,
-            agg.aggr_expr().to_vec(),
-            agg.filter_expr().to_vec(),
-            Arc::clone(&child),
-            agg.input_schema(),
-        )?);
-
-        let new_plan = plan.with_new_children(vec![partial_reduce])?;
-        Ok(Transformed::yes(new_plan))
-    })?;
-
-    Ok(transformed.data)
+    let _partial_reduce_enabled = DistributedConfig::from_config_options(cfg)?.partial_reduce;
+    // DataFusion 51 does not expose AggregateMode::PartialReduce. Preserve the plan unchanged
+    // during the downgrade rather than synthesizing a semantically different aggregate mode.
+    Ok(plan)
 }
 
 #[cfg(test)]

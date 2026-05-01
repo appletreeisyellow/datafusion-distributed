@@ -16,7 +16,7 @@ use datafusion::common::runtime::SpawnedTask;
 use datafusion::common::{DataFusionError, Result, internal_err};
 use datafusion::execution::TaskContext;
 use datafusion::execution::memory_pool::{MemoryConsumer, MemoryReservation};
-use datafusion::physical_expr_common::metrics::{ExecutionPlanMetricsSet, MetricValue};
+use datafusion::physical_plan::metrics::{ExecutionPlanMetricsSet, MetricValue};
 use datafusion::physical_plan::metrics::{MetricBuilder, Time};
 use futures::{Stream, TryStreamExt};
 use http::Extensions;
@@ -27,7 +27,7 @@ use std::fmt::{Debug, Formatter};
 use std::ops::Range;
 use std::pin::Pin;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::task::{Context, Poll};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tokio::sync::Notify;
@@ -120,7 +120,7 @@ pub(crate) struct WorkerConnection {
     mem_available_notify: Arc<Notify>,
 
     // Metrics collection stuff.
-    memory_reservation: Arc<MemoryReservation>,
+    memory_reservation: Arc<Mutex<MemoryReservation>>,
     elapsed_compute: Time,
 }
 
@@ -138,8 +138,9 @@ impl WorkerConnection {
                 .worker_connection_buffer_budget_bytes;
         // We are retaining record batches in memory until they are consumed, so we need to account
         // for them in the memory pool.
-        let memory_reservation =
-            Arc::new(MemoryConsumer::new("WorkerConnection").register(ctx.memory_pool()));
+        let memory_reservation = Arc::new(Mutex::new(
+            MemoryConsumer::new("WorkerConnection").register(ctx.memory_pool()),
+        ));
         let memory_reservation_clone = Arc::clone(&memory_reservation);
 
         // Track the maximum memory used to buffer recieved messages.
@@ -233,7 +234,12 @@ impl WorkerConnection {
                 // the way back to the worker without coupling sibling partitions.
                 // We always allow a message through when reservation == 0 to avoid
                 // livelock if a single message is larger than the budget.
-                while memory_reservation.size() >= buffer_budget_bytes {
+                while memory_reservation
+                    .lock()
+                    .expect("memory reservation mutex poisoned")
+                    .size()
+                    >= buffer_budget_bytes
+                {
                     tokio::select! {
                         biased;
                         _ = cancel.cancelled() => return,
@@ -295,12 +301,18 @@ impl WorkerConnection {
                 // memory reservation means releasing the memory from the pool for that specific
                 // message
                 let size = flight_data.encoded_len();
-                memory_reservation.grow(size);
+                memory_reservation
+                    .lock()
+                    .expect("memory reservation mutex poisoned")
+                    .grow(size);
 
                 // Update memory related metrics.
                 msg_count.add(1);
                 bytes_transferred.add_bytes(size);
-                let curr_mem = memory_reservation.size();
+                let curr_mem = memory_reservation
+                    .lock()
+                    .expect("memory reservation mutex poisoned")
+                    .size();
                 if curr_mem > curr_max_mem {
                     curr_max_mem = curr_mem;
                     max_mem_used.set(curr_max_mem);
@@ -353,7 +365,10 @@ impl WorkerConnection {
         let reservation = Arc::clone(&self.memory_reservation);
         let mem_available_notify = Arc::clone(&self.mem_available_notify);
         let stream = stream.map_ok(move |(data, meta)| {
-            reservation.shrink(data.encoded_len());
+            reservation
+                .lock()
+                .expect("memory reservation mutex poisoned")
+                .shrink(data.encoded_len());
             // Wake the demux task in case it is blocked on the byte budget.
             mem_available_notify.notify_one();
             let _ = &task; // <- keep the task that polls data from the network alive.

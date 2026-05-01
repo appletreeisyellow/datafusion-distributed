@@ -132,8 +132,8 @@ mod tests {
             self
         }
 
-        fn properties(&self) -> &Arc<PlanProperties> {
-            &self.plan_properties
+        fn properties(&self) -> &PlanProperties {
+            self.plan_properties.as_ref()
         }
 
         fn children(&self) -> Vec<&Arc<dyn ExecutionPlan>> {

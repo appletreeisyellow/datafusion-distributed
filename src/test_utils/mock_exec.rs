@@ -148,8 +148,8 @@ impl ExecutionPlan for MockExec {
         self
     }
 
-    fn properties(&self) -> &Arc<PlanProperties> {
-        &self.cache
+    fn properties(&self) -> &PlanProperties {
+        self.cache.as_ref()
     }
 
     fn children(&self) -> Vec<&Arc<dyn ExecutionPlan>> {

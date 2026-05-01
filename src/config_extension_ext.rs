@@ -13,12 +13,7 @@ pub(crate) fn set_distributed_option_extension<T: ConfigExtension + Default>(
     t: T,
 ) {
     cfg.options_mut().extensions.insert(t);
-    let mut propagation_ctx = match cfg.get_extension::<ConfigExtensionPropagationContext>() {
-        None => ConfigExtensionPropagationContext::default(),
-        Some(prev) => prev.as_ref().clone(),
-    };
-    propagation_ctx.prefixes.push(T::PREFIX);
-    cfg.set_extension(Arc::new(propagation_ctx));
+    update_propagation_context::<T>(cfg);
 }
 
 pub(crate) fn set_distributed_option_extension_from_headers<'a, T: ConfigExtension + Default>(
@@ -38,13 +33,6 @@ pub(crate) fn set_distributed_option_extension_from_headers<'a, T: ConfigExtensi
             }
         }
     }
-
-    let mut propagation_ctx = match cfg.get_extension::<ConfigExtensionPropagationContext>() {
-        None => ConfigExtensionPropagationContext::default(),
-        Some(prev) => prev.as_ref().clone(),
-    };
-    propagation_ctx.prefixes.push(T::PREFIX);
-    cfg.set_extension(Arc::new(propagation_ctx));
 
     // If the config extension existed before, we want to modify instead of adding a new one from
     // scratch. If not, we'll start from scratch with a new one.
@@ -70,6 +58,7 @@ pub(crate) fn set_distributed_option_extension_from_headers<'a, T: ConfigExtensi
     if let MutOrOwned::Owned(v) = result {
         cfg.options_mut().extensions.insert(v);
     }
+    update_propagation_context::<T>(cfg);
     cfg.options().extensions.get().ok_or_else(|| {
         internal_datafusion_err!("ProgrammingError: a config option extension was just inserted, but it was not immediately retrievable")
     })
@@ -77,7 +66,42 @@ pub(crate) fn set_distributed_option_extension_from_headers<'a, T: ConfigExtensi
 
 #[derive(Clone, Debug, Default)]
 struct ConfigExtensionPropagationContext {
-    prefixes: Vec<&'static str>,
+    entries: Vec<PropagatedConfigEntry>,
+}
+
+#[derive(Clone, Debug)]
+struct PropagatedConfigEntry {
+    prefix: &'static str,
+    key: String,
+    value: Option<String>,
+}
+
+fn update_propagation_context<T: ConfigExtension>(cfg: &mut SessionConfig) {
+    let mut propagation_ctx = match cfg.get_extension::<ConfigExtensionPropagationContext>() {
+        None => ConfigExtensionPropagationContext::default(),
+        Some(prev) => prev.as_ref().clone(),
+    };
+
+    propagation_ctx
+        .entries
+        .retain(|entry| entry.prefix != T::PREFIX);
+
+    if let Some(extension) = cfg.options().extensions.get::<T>() {
+        propagation_ctx
+            .entries
+            .extend(
+                extension
+                    .entries()
+                    .into_iter()
+                    .map(|entry| PropagatedConfigEntry {
+                        prefix: T::PREFIX,
+                        key: entry.key,
+                        value: entry.value,
+                    }),
+            );
+    }
+
+    cfg.set_extension(Arc::new(propagation_ctx));
 }
 
 pub(crate) fn get_config_extension_propagation_headers(
@@ -90,28 +114,25 @@ pub(crate) fn get_config_extension_propagation_headers(
         .get_extension::<ConfigExtensionPropagationContext>()
         .unwrap_or_default();
 
-    if prefixes_to_send.prefixes.is_empty() {
+    if prefixes_to_send.entries.is_empty() {
         return Ok(HeaderMap::new());
     }
 
     let mut headers = HeaderMap::new();
 
-    for (prefix, extension) in cfg.options().extensions.iter() {
-        if !prefixes_to_send.prefixes.contains(&prefix) {
+    for entry in &prefixes_to_send.entries {
+        let Some(value) = &entry.value else {
             continue;
-        }
-        for entry in extension.entries() {
-            let Some(value) = entry.value else {
-                continue;
-            };
+        };
 
-            let key = entry.key;
-            headers.insert(
-                HeaderName::from_str(&format!("{FLIGHT_METADATA_CONFIG_PREFIX}{prefix}.{key}"))
-                    .map_err(parse_err)?,
-                value.parse().map_err(parse_err)?,
-            );
-        }
+        headers.insert(
+            HeaderName::from_str(&format!(
+                "{FLIGHT_METADATA_CONFIG_PREFIX}{}.{}",
+                entry.prefix, entry.key
+            ))
+            .map_err(parse_err)?,
+            value.parse().map_err(parse_err)?,
+        );
     }
     Ok(headers)
 }

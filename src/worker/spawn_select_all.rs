@@ -3,7 +3,7 @@ use datafusion::arrow::array::RecordBatch;
 use datafusion::common::runtime::SpawnedTask;
 use datafusion::execution::memory_pool::{MemoryConsumer, MemoryPool};
 use futures::{Stream, StreamExt};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use tokio_stream::wrappers::ReceiverStream;
 
 /// Consumes all the provided streams in parallel sending their produced messages to a single
@@ -21,7 +21,9 @@ where
     El: MemoryFootPrint + Send + 'static,
     Err: Send + 'static,
 {
-    let reservation = Arc::new(MemoryConsumer::new("NetworkBoundary").register(&pool));
+    let reservation = Arc::new(Mutex::new(
+        MemoryConsumer::new("NetworkBoundary").register(&pool),
+    ));
 
     let mut tasks = Vec::with_capacity(inner.len());
     let mut in_rxs = Vec::with_capacity(inner.len());
@@ -42,7 +44,10 @@ where
                 let Some(msg) = msg else { return };
 
                 if let Ok(msg) = &msg {
-                    reservation.grow(msg.get_memory_size());
+                    reservation
+                        .lock()
+                        .expect("memory reservation mutex poisoned")
+                        .grow(msg.get_memory_size());
                 }
 
                 if in_tx.send(msg).await.is_err() {
@@ -54,7 +59,10 @@ where
 
     futures::stream::select_all(in_rxs).map(move |msg| {
         if let Ok(msg) = &msg {
-            reservation.shrink(msg.get_memory_size());
+            reservation
+                .lock()
+                .expect("memory reservation mutex poisoned")
+                .shrink(msg.get_memory_size());
         }
         // keep the tasks alive as long as the stream lives
         let _ = &tasks;

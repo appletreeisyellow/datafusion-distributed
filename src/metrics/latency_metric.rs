@@ -1,7 +1,7 @@
+use datafusion::common::Result;
 use datafusion::common::instant::Instant;
-use datafusion::common::{Result, human_readable_duration};
-use datafusion::physical_expr_common::metrics::{MetricBuilder, MetricValue};
 use datafusion::physical_plan::metrics::CustomMetricValue;
+use datafusion::physical_plan::metrics::{MetricBuilder, MetricValue};
 use sketches_ddsketch::{Config, DDSketch};
 use std::any::Any;
 use std::borrow::Cow;
@@ -11,6 +11,10 @@ use std::sync::Mutex;
 use std::sync::atomic::AtomicUsize;
 use std::sync::atomic::Ordering::Relaxed;
 use std::time::Duration;
+
+fn human_readable_duration(nanos: u64) -> String {
+    format!("{:?}", Duration::from_nanos(nanos))
+}
 
 /// Extension trait for DataFusion's metric system that adds support for latency related metrics.
 pub trait LatencyMetricExt {

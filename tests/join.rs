@@ -22,7 +22,7 @@ mod tests {
             .config_mut()
             .options_mut()
             .optimizer
-            .preserve_file_partitions = 1;
+            .repartition_file_scans = false;
         // Read data from 4 hive-style partitions.
         ctx.state_ref()
             .write()
