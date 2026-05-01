@@ -3,6 +3,7 @@ use datafusion::config::ConfigExtension;
 use datafusion::prelude::SessionConfig;
 use http::{HeaderMap, HeaderName};
 use std::error::Error;
+use std::fmt;
 use std::str::FromStr;
 use std::sync::Arc;
 
@@ -66,7 +67,13 @@ pub(crate) fn set_distributed_option_extension_from_headers<'a, T: ConfigExtensi
 
 #[derive(Clone, Debug, Default)]
 struct ConfigExtensionPropagationContext {
-    entries: Vec<PropagatedConfigEntry>,
+    collectors: Vec<PropagatedConfigCollector>,
+}
+
+#[derive(Clone)]
+struct PropagatedConfigCollector {
+    prefix: &'static str,
+    entries: fn(&SessionConfig) -> Vec<PropagatedConfigEntry>,
 }
 
 #[derive(Clone, Debug)]
@@ -76,6 +83,14 @@ struct PropagatedConfigEntry {
     value: Option<String>,
 }
 
+impl fmt::Debug for PropagatedConfigCollector {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("PropagatedConfigCollector")
+            .field("prefix", &self.prefix)
+            .finish_non_exhaustive()
+    }
+}
+
 fn update_propagation_context<T: ConfigExtension>(cfg: &mut SessionConfig) {
     let mut propagation_ctx = match cfg.get_extension::<ConfigExtensionPropagationContext>() {
         None => ConfigExtensionPropagationContext::default(),
@@ -83,25 +98,31 @@ fn update_propagation_context<T: ConfigExtension>(cfg: &mut SessionConfig) {
     };
 
     propagation_ctx
-        .entries
-        .retain(|entry| entry.prefix != T::PREFIX);
+        .collectors
+        .retain(|collector| collector.prefix != T::PREFIX);
 
-    if let Some(extension) = cfg.options().extensions.get::<T>() {
-        propagation_ctx
-            .entries
-            .extend(
-                extension
-                    .entries()
-                    .into_iter()
-                    .map(|entry| PropagatedConfigEntry {
-                        prefix: T::PREFIX,
-                        key: entry.key,
-                        value: entry.value,
-                    }),
-            );
-    }
+    propagation_ctx.collectors.push(PropagatedConfigCollector {
+        prefix: T::PREFIX,
+        entries: collect_config_extension_entries::<T>,
+    });
 
     cfg.set_extension(Arc::new(propagation_ctx));
+}
+
+fn collect_config_extension_entries<T: ConfigExtension>(
+    cfg: &SessionConfig,
+) -> Vec<PropagatedConfigEntry> {
+    cfg.options()
+        .extensions
+        .get::<T>()
+        .into_iter()
+        .flat_map(|extension| extension.entries())
+        .map(|entry| PropagatedConfigEntry {
+            prefix: T::PREFIX,
+            key: entry.key,
+            value: entry.value,
+        })
+        .collect()
 }
 
 pub(crate) fn get_config_extension_propagation_headers(
@@ -114,16 +135,18 @@ pub(crate) fn get_config_extension_propagation_headers(
         .get_extension::<ConfigExtensionPropagationContext>()
         .unwrap_or_default();
 
-    if prefixes_to_send.entries.is_empty() {
+    if prefixes_to_send.collectors.is_empty() {
         return Ok(HeaderMap::new());
     }
 
     let mut headers = HeaderMap::new();
 
-    for entry in &prefixes_to_send.entries {
-        let Some(value) = &entry.value else {
-            continue;
-        };
+    for entry in prefixes_to_send
+        .collectors
+        .iter()
+        .flat_map(|collector| (collector.entries)(cfg))
+    {
+        let Some(value) = entry.value else { continue };
 
         headers.insert(
             HeaderName::from_str(&format!(
@@ -222,6 +245,39 @@ mod tests {
         assert_eq!(get("x-datafusion-distributed-config-custom.foo"), "");
         assert_eq!(get("x-datafusion-distributed-config-custom.bar"), "42");
         assert_eq!(get("x-datafusion-distributed-config-custom.baz"), "false");
+
+        Ok(())
+    }
+
+    #[test]
+    fn test_runtime_extension_mutation_updates_headers() -> Result<(), Box<dyn std::error::Error>> {
+        let mut config = SessionConfig::new();
+
+        set_distributed_option_extension(
+            &mut config,
+            CustomExtension {
+                foo: "before".to_string(),
+                ..Default::default()
+            },
+        );
+
+        config
+            .options_mut()
+            .extensions
+            .get_mut::<CustomExtension>()
+            .unwrap()
+            .foo = "after".to_string();
+
+        let headers = get_config_extension_propagation_headers(&config)?;
+
+        assert_eq!(
+            headers
+                .get("x-datafusion-distributed-config-custom.foo")
+                .unwrap()
+                .to_str()
+                .unwrap(),
+            "after"
+        );
 
         Ok(())
     }
