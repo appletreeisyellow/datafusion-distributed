@@ -130,8 +130,8 @@ impl ExecutionPlan for SyntheticExec {
         self
     }
 
-    fn properties(&self) -> &Arc<PlanProperties> {
-        &self.properties
+    fn properties(&self) -> &PlanProperties {
+        self.properties.as_ref()
     }
 
     fn children(&self) -> Vec<&Arc<dyn ExecutionPlan>> {

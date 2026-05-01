@@ -5,10 +5,8 @@ use std::{
     sync::{Arc, atomic::AtomicUsize},
 };
 
-use datafusion::{
-    common::human_readable_size,
-    physical_plan::metrics::{CustomMetricValue, MetricBuilder, MetricValue},
-};
+use datafusion::execution::memory_pool::human_readable_size;
+use datafusion::physical_plan::metrics::{CustomMetricValue, MetricBuilder, MetricValue};
 use std::sync::atomic::Ordering::Relaxed;
 
 /// Extension trait for DataFusion's metric system that adds support for byte count metrics

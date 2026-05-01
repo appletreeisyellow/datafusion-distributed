@@ -463,10 +463,12 @@ mod tests {
               SortExec: task_count=Desired(2)
                 ProjectionExec: task_count=Desired(2)
                   AggregateExec: task_count=Desired(2)
-                    [NetworkBoundary] Shuffle: task_count=Desired(2)
-                      RepartitionExec: task_count=Desired(3)
-                        AggregateExec: task_count=Desired(3)
-                          DataSourceExec: task_count=Desired(3)
+                    CoalesceBatchesExec: task_count=Desired(2)
+                      [NetworkBoundary] Shuffle: task_count=Desired(2)
+                        RepartitionExec: task_count=Desired(3)
+                          RepartitionExec: task_count=Desired(3)
+                            AggregateExec: task_count=Desired(3)
+                              DataSourceExec: task_count=Desired(3)
         ")
     }
 
@@ -477,10 +479,11 @@ mod tests {
         "#;
         let annotated = sql_to_annotated(query).await;
         assert_snapshot!(annotated, @r"
-        HashJoinExec: task_count=Maximum(1)
-          CoalescePartitionsExec: task_count=Maximum(1)
+        CoalesceBatchesExec: task_count=Maximum(1)
+          HashJoinExec: task_count=Maximum(1)
+            CoalescePartitionsExec: task_count=Maximum(1)
+              DataSourceExec: task_count=Maximum(1)
             DataSourceExec: task_count=Maximum(1)
-          DataSourceExec: task_count=Maximum(1)
         ")
     }
 
@@ -511,25 +514,30 @@ mod tests {
         "#;
         let annotated = sql_to_annotated(query).await;
         assert_snapshot!(annotated, @r"
-        HashJoinExec: task_count=Maximum(1)
-          CoalescePartitionsExec: task_count=Maximum(1)
-            [NetworkBoundary] Coalesce: task_count=Maximum(1)
-              ProjectionExec: task_count=Desired(2)
-                AggregateExec: task_count=Desired(2)
-                  [NetworkBoundary] Shuffle: task_count=Desired(2)
+        CoalesceBatchesExec: task_count=Maximum(1)
+          HashJoinExec: task_count=Maximum(1)
+            CoalescePartitionsExec: task_count=Maximum(1)
+              [NetworkBoundary] Coalesce: task_count=Maximum(1)
+                ProjectionExec: task_count=Desired(2)
+                  AggregateExec: task_count=Desired(2)
+                    CoalesceBatchesExec: task_count=Desired(2)
+                      [NetworkBoundary] Shuffle: task_count=Desired(2)
+                        RepartitionExec: task_count=Desired(3)
+                          AggregateExec: task_count=Desired(3)
+                            CoalesceBatchesExec: task_count=Desired(3)
+                              FilterExec: task_count=Desired(3)
+                                RepartitionExec: task_count=Desired(3)
+                                  DataSourceExec: task_count=Desired(3)
+            ProjectionExec: task_count=Maximum(1)
+              AggregateExec: task_count=Maximum(1)
+                CoalesceBatchesExec: task_count=Maximum(1)
+                  [NetworkBoundary] Shuffle: task_count=Maximum(1)
                     RepartitionExec: task_count=Desired(3)
                       AggregateExec: task_count=Desired(3)
-                        FilterExec: task_count=Desired(3)
-                          RepartitionExec: task_count=Desired(3)
-                            DataSourceExec: task_count=Desired(3)
-          ProjectionExec: task_count=Maximum(1)
-            AggregateExec: task_count=Maximum(1)
-              [NetworkBoundary] Shuffle: task_count=Maximum(1)
-                RepartitionExec: task_count=Desired(3)
-                  AggregateExec: task_count=Desired(3)
-                    FilterExec: task_count=Desired(3)
-                      RepartitionExec: task_count=Desired(3)
-                        DataSourceExec: task_count=Desired(3)
+                        CoalesceBatchesExec: task_count=Desired(3)
+                          FilterExec: task_count=Desired(3)
+                            RepartitionExec: task_count=Desired(3)
+                              DataSourceExec: task_count=Desired(3)
         ")
     }
 
@@ -542,10 +550,11 @@ mod tests {
         "#;
         let annotated = sql_to_annotated(query).await;
         assert_snapshot!(annotated, @r"
-        HashJoinExec: task_count=Maximum(1)
-          CoalescePartitionsExec: task_count=Maximum(1)
+        CoalesceBatchesExec: task_count=Maximum(1)
+          HashJoinExec: task_count=Maximum(1)
+            CoalescePartitionsExec: task_count=Maximum(1)
+              DataSourceExec: task_count=Maximum(1)
             DataSourceExec: task_count=Maximum(1)
-          DataSourceExec: task_count=Maximum(1)
         ")
     }
 
@@ -557,10 +566,12 @@ mod tests {
         let annotated = sql_to_annotated(query).await;
         assert_snapshot!(annotated, @r"
         AggregateExec: task_count=Desired(2)
-          [NetworkBoundary] Shuffle: task_count=Desired(2)
-            RepartitionExec: task_count=Desired(3)
-              AggregateExec: task_count=Desired(3)
-                DataSourceExec: task_count=Desired(3)
+          CoalesceBatchesExec: task_count=Desired(2)
+            [NetworkBoundary] Shuffle: task_count=Desired(2)
+              RepartitionExec: task_count=Desired(3)
+                RepartitionExec: task_count=Desired(3)
+                  AggregateExec: task_count=Desired(3)
+                    DataSourceExec: task_count=Desired(3)
         ")
     }
 
@@ -574,13 +585,15 @@ mod tests {
         let annotated = sql_to_annotated(query).await;
         assert_snapshot!(annotated, @r"
         ChildrenIsolatorUnionExec: task_count=Desired(4)
-          FilterExec: task_count=Maximum(2)
-            RepartitionExec: task_count=Maximum(2)
-              DataSourceExec: task_count=Maximum(2)
-          ProjectionExec: task_count=Maximum(2)
+          CoalesceBatchesExec: task_count=Maximum(2)
             FilterExec: task_count=Maximum(2)
               RepartitionExec: task_count=Maximum(2)
                 DataSourceExec: task_count=Maximum(2)
+          ProjectionExec: task_count=Maximum(2)
+            CoalesceBatchesExec: task_count=Maximum(2)
+              FilterExec: task_count=Maximum(2)
+                RepartitionExec: task_count=Maximum(2)
+                  DataSourceExec: task_count=Maximum(2)
         ")
     }
 
@@ -593,9 +606,10 @@ mod tests {
         "#;
         let annotated = sql_to_annotated(query).await;
         assert_snapshot!(annotated, @r"
-        FilterExec: task_count=Desired(3)
-          RepartitionExec: task_count=Desired(3)
-            DataSourceExec: task_count=Desired(3)
+        CoalesceBatchesExec: task_count=Desired(3)
+          FilterExec: task_count=Desired(3)
+            RepartitionExec: task_count=Desired(3)
+              DataSourceExec: task_count=Desired(3)
         ")
     }
 
@@ -610,9 +624,10 @@ mod tests {
         ProjectionExec: task_count=Desired(3)
           BoundedWindowAggExec: task_count=Desired(3)
             SortExec: task_count=Desired(3)
-              [NetworkBoundary] Shuffle: task_count=Desired(3)
-                RepartitionExec: task_count=Desired(3)
-                  DataSourceExec: task_count=Desired(3)
+              CoalesceBatchesExec: task_count=Desired(3)
+                [NetworkBoundary] Shuffle: task_count=Desired(3)
+                  RepartitionExec: task_count=Desired(3)
+                    DataSourceExec: task_count=Desired(3)
         ")
     }
 
@@ -630,17 +645,20 @@ mod tests {
         let annotated = sql_to_annotated(query).await;
         assert_snapshot!(annotated, @r"
         ChildrenIsolatorUnionExec: task_count=Desired(4)
-          FilterExec: task_count=Maximum(1)
-            RepartitionExec: task_count=Maximum(1)
-              DataSourceExec: task_count=Maximum(1)
-          ProjectionExec: task_count=Maximum(1)
+          CoalesceBatchesExec: task_count=Maximum(1)
             FilterExec: task_count=Maximum(1)
               RepartitionExec: task_count=Maximum(1)
                 DataSourceExec: task_count=Maximum(1)
+          ProjectionExec: task_count=Maximum(1)
+            CoalesceBatchesExec: task_count=Maximum(1)
+              FilterExec: task_count=Maximum(1)
+                RepartitionExec: task_count=Maximum(1)
+                  DataSourceExec: task_count=Maximum(1)
           ProjectionExec: task_count=Maximum(2)
-            FilterExec: task_count=Maximum(2)
-              RepartitionExec: task_count=Maximum(2)
-                DataSourceExec: task_count=Maximum(2)
+            CoalesceBatchesExec: task_count=Maximum(2)
+              FilterExec: task_count=Maximum(2)
+                RepartitionExec: task_count=Maximum(2)
+                  DataSourceExec: task_count=Maximum(2)
         ")
     }
 
@@ -655,10 +673,12 @@ mod tests {
         .await;
         assert_snapshot!(annotated, @r"
         AggregateExec: task_count=Desired(1)
-          [NetworkBoundary] Shuffle: task_count=Desired(1)
-            RepartitionExec: task_count=Maximum(1)
-              AggregateExec: task_count=Maximum(1)
-                DataSourceExec: task_count=Maximum(1)
+          CoalesceBatchesExec: task_count=Desired(1)
+            [NetworkBoundary] Shuffle: task_count=Desired(1)
+              RepartitionExec: task_count=Maximum(1)
+                RepartitionExec: task_count=Maximum(1)
+                  AggregateExec: task_count=Maximum(1)
+                    DataSourceExec: task_count=Maximum(1)
         ")
     }
 
@@ -675,13 +695,15 @@ mod tests {
         .await;
         assert_snapshot!(annotated, @r"
         ChildrenIsolatorUnionExec: task_count=Desired(2)
-          FilterExec: task_count=Maximum(1)
-            RepartitionExec: task_count=Maximum(1)
-              DataSourceExec: task_count=Maximum(1)
-          ProjectionExec: task_count=Maximum(1)
+          CoalesceBatchesExec: task_count=Maximum(1)
             FilterExec: task_count=Maximum(1)
               RepartitionExec: task_count=Maximum(1)
                 DataSourceExec: task_count=Maximum(1)
+          ProjectionExec: task_count=Maximum(1)
+            CoalesceBatchesExec: task_count=Maximum(1)
+              FilterExec: task_count=Maximum(1)
+                RepartitionExec: task_count=Maximum(1)
+                  DataSourceExec: task_count=Maximum(1)
         ")
     }
 
@@ -694,12 +716,13 @@ mod tests {
         "#;
         let annotated = sql_to_annotated_broadcast(query, 4, 4, true).await;
         assert_snapshot!(annotated, @r"
-        HashJoinExec: task_count=Desired(3)
-          CoalescePartitionsExec: task_count=Desired(3)
-            [NetworkBoundary] Broadcast: task_count=Desired(3)
-              BroadcastExec: task_count=Desired(3)
-                DataSourceExec: task_count=Desired(3)
-          DataSourceExec: task_count=Desired(3)
+        CoalesceBatchesExec: task_count=Desired(3)
+          HashJoinExec: task_count=Desired(3)
+            CoalescePartitionsExec: task_count=Desired(3)
+              [NetworkBoundary] Broadcast: task_count=Desired(3)
+                BroadcastExec: task_count=Desired(3)
+                  DataSourceExec: task_count=Desired(3)
+            DataSourceExec: task_count=Desired(3)
         ")
     }
 
@@ -714,9 +737,10 @@ mod tests {
         // Check physical plan before insertion, shouldn't have CoalescePartitionsExec
         let physical_plan = sql_to_physical_plan(query, 1, 4).await;
         assert_snapshot!(physical_plan, @r"
-        HashJoinExec: mode=CollectLeft, join_type=Inner, on=[(RainToday@1, RainToday@1)], projection=[MinTemp@0, MaxTemp@2]
-          DataSourceExec: file_groups={1 group: [[/testdata/weather/result-000000.parquet, /testdata/weather/result-000001.parquet, /testdata/weather/result-000002.parquet]]}, projection=[MinTemp, RainToday], file_type=parquet
-          DataSourceExec: file_groups={1 group: [[/testdata/weather/result-000000.parquet, /testdata/weather/result-000001.parquet, /testdata/weather/result-000002.parquet]]}, projection=[MaxTemp, RainToday], file_type=parquet, predicate=DynamicFilter [ empty ]
+        CoalesceBatchesExec: target_batch_size=8192
+          HashJoinExec: mode=CollectLeft, join_type=Inner, on=[(RainToday@1, RainToday@1)], projection=[MinTemp@0, MaxTemp@2]
+            DataSourceExec: file_groups={1 group: [[/testdata/weather/result-000000.parquet, /testdata/weather/result-000001.parquet, /testdata/weather/result-000002.parquet]]}, projection=[MinTemp, RainToday], file_type=parquet
+            DataSourceExec: file_groups={1 group: [[/testdata/weather/result-000000.parquet, /testdata/weather/result-000001.parquet, /testdata/weather/result-000002.parquet]]}, projection=[MaxTemp, RainToday], file_type=parquet, predicate=DynamicFilter [ empty ]
         ");
 
         // With target_partitions=1, there is no CoalescePartitionsExec initially
@@ -724,12 +748,13 @@ mod tests {
         let annotated = sql_to_annotated_broadcast(query, 1, 4, true).await;
         assert!(annotated.contains("Broadcast"));
         assert_snapshot!(annotated, @r"
-        HashJoinExec: task_count=Desired(3)
-          CoalescePartitionsExec: task_count=Desired(3)
-            [NetworkBoundary] Broadcast: task_count=Desired(3)
-              BroadcastExec: task_count=Desired(3)
-                DataSourceExec: task_count=Desired(3)
-          DataSourceExec: task_count=Desired(3)
+        CoalesceBatchesExec: task_count=Desired(3)
+          HashJoinExec: task_count=Desired(3)
+            CoalescePartitionsExec: task_count=Desired(3)
+              [NetworkBoundary] Broadcast: task_count=Desired(3)
+                BroadcastExec: task_count=Desired(3)
+                  DataSourceExec: task_count=Desired(3)
+            DataSourceExec: task_count=Desired(3)
         ");
     }
 
@@ -743,12 +768,13 @@ mod tests {
         let annotated =
             sql_to_annotated_broadcast_with_estimator(query, 3, BuildSideOneTaskEstimator).await;
         assert_snapshot!(annotated, @r"
-        HashJoinExec: task_count=Desired(3)
-          CoalescePartitionsExec: task_count=Desired(3)
-            [NetworkBoundary] Broadcast: task_count=Desired(3)
-              BroadcastExec: task_count=Maximum(1)
-                DataSourceExec: task_count=Maximum(1)
-          DataSourceExec: task_count=Desired(3)
+        CoalesceBatchesExec: task_count=Desired(3)
+          HashJoinExec: task_count=Desired(3)
+            CoalescePartitionsExec: task_count=Desired(3)
+              [NetworkBoundary] Broadcast: task_count=Desired(3)
+                BroadcastExec: task_count=Maximum(1)
+                  DataSourceExec: task_count=Maximum(1)
+            DataSourceExec: task_count=Desired(3)
         ");
     }
 
@@ -763,12 +789,13 @@ mod tests {
             sql_to_annotated_broadcast_with_estimator(query, 3, BroadcastBuildCoalesceMaxEstimator)
                 .await;
         assert_snapshot!(annotated, @r"
-        HashJoinExec: task_count=Maximum(1)
-          CoalescePartitionsExec: task_count=Maximum(1)
-            [NetworkBoundary] Broadcast: task_count=Maximum(1)
-              BroadcastExec: task_count=Desired(1)
-                DataSourceExec: task_count=Desired(1)
-          DataSourceExec: task_count=Maximum(1)
+        CoalesceBatchesExec: task_count=Maximum(1)
+          HashJoinExec: task_count=Maximum(1)
+            CoalescePartitionsExec: task_count=Maximum(1)
+              [NetworkBoundary] Broadcast: task_count=Maximum(1)
+                BroadcastExec: task_count=Desired(1)
+                  DataSourceExec: task_count=Desired(1)
+            DataSourceExec: task_count=Maximum(1)
         ");
     }
 
@@ -783,10 +810,11 @@ mod tests {
         // With broadcast disabled, no broadcast annotation should appear
         assert!(!annotated.contains("Broadcast"));
         assert_snapshot!(annotated, @r"
-        HashJoinExec: task_count=Maximum(1)
-          CoalescePartitionsExec: task_count=Maximum(1)
+        CoalesceBatchesExec: task_count=Maximum(1)
+          HashJoinExec: task_count=Maximum(1)
+            CoalescePartitionsExec: task_count=Maximum(1)
+              DataSourceExec: task_count=Maximum(1)
             DataSourceExec: task_count=Maximum(1)
-          DataSourceExec: task_count=Maximum(1)
         ")
     }
 
@@ -800,17 +828,19 @@ mod tests {
         "#;
         let annotated = sql_to_annotated_broadcast(query, 4, 4, true).await;
         assert_snapshot!(annotated, @r"
-        HashJoinExec: task_count=Desired(3)
-          CoalescePartitionsExec: task_count=Desired(3)
-            [NetworkBoundary] Broadcast: task_count=Desired(3)
-              BroadcastExec: task_count=Desired(3)
-                HashJoinExec: task_count=Desired(3)
-                  CoalescePartitionsExec: task_count=Desired(3)
-                    [NetworkBoundary] Broadcast: task_count=Desired(3)
-                      BroadcastExec: task_count=Desired(3)
-                        DataSourceExec: task_count=Desired(3)
-                  DataSourceExec: task_count=Desired(3)
-          DataSourceExec: task_count=Desired(3)
+        CoalesceBatchesExec: task_count=Desired(3)
+          HashJoinExec: task_count=Desired(3)
+            CoalescePartitionsExec: task_count=Desired(3)
+              [NetworkBoundary] Broadcast: task_count=Desired(3)
+                BroadcastExec: task_count=Desired(3)
+                  CoalesceBatchesExec: task_count=Desired(3)
+                    HashJoinExec: task_count=Desired(3)
+                      CoalescePartitionsExec: task_count=Desired(3)
+                        [NetworkBoundary] Broadcast: task_count=Desired(3)
+                          BroadcastExec: task_count=Desired(3)
+                            DataSourceExec: task_count=Desired(3)
+                      DataSourceExec: task_count=Desired(3)
+            DataSourceExec: task_count=Desired(3)
         ")
     }
 
@@ -835,24 +865,27 @@ mod tests {
         // context.
         assert_snapshot!(annotated, @r"
         ChildrenIsolatorUnionExec: task_count=Desired(4)
-          HashJoinExec: task_count=Maximum(1)
-            CoalescePartitionsExec: task_count=Maximum(1)
-              [NetworkBoundary] Broadcast: task_count=Maximum(1)
-                BroadcastExec: task_count=Desired(1)
-                  DataSourceExec: task_count=Desired(1)
-            DataSourceExec: task_count=Maximum(1)
-          HashJoinExec: task_count=Maximum(1)
-            CoalescePartitionsExec: task_count=Maximum(1)
-              [NetworkBoundary] Broadcast: task_count=Maximum(1)
-                BroadcastExec: task_count=Desired(1)
-                  DataSourceExec: task_count=Desired(1)
-            DataSourceExec: task_count=Maximum(1)
-          HashJoinExec: task_count=Maximum(2)
-            CoalescePartitionsExec: task_count=Maximum(2)
-              [NetworkBoundary] Broadcast: task_count=Maximum(2)
-                BroadcastExec: task_count=Desired(2)
-                  DataSourceExec: task_count=Desired(2)
-            DataSourceExec: task_count=Maximum(2)
+          CoalesceBatchesExec: task_count=Maximum(1)
+            HashJoinExec: task_count=Maximum(1)
+              CoalescePartitionsExec: task_count=Maximum(1)
+                [NetworkBoundary] Broadcast: task_count=Maximum(1)
+                  BroadcastExec: task_count=Desired(1)
+                    DataSourceExec: task_count=Desired(1)
+              DataSourceExec: task_count=Maximum(1)
+          CoalesceBatchesExec: task_count=Maximum(1)
+            HashJoinExec: task_count=Maximum(1)
+              CoalescePartitionsExec: task_count=Maximum(1)
+                [NetworkBoundary] Broadcast: task_count=Maximum(1)
+                  BroadcastExec: task_count=Desired(1)
+                    DataSourceExec: task_count=Desired(1)
+              DataSourceExec: task_count=Maximum(1)
+          CoalesceBatchesExec: task_count=Maximum(2)
+            HashJoinExec: task_count=Maximum(2)
+              CoalescePartitionsExec: task_count=Maximum(2)
+                [NetworkBoundary] Broadcast: task_count=Maximum(2)
+                  BroadcastExec: task_count=Desired(2)
+                    DataSourceExec: task_count=Desired(2)
+              DataSourceExec: task_count=Maximum(2)
         ");
     }
 

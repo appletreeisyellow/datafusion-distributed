@@ -1,8 +1,8 @@
 use crate::DistributedTaskContext;
 use crate::common::require_one_child;
 use datafusion::execution::TaskContext;
-use datafusion::physical_expr_common::metrics::MetricsSet;
 use datafusion::physical_plan::ExecutionPlanProperties;
+use datafusion::physical_plan::metrics::MetricsSet;
 use datafusion::physical_plan::metrics::{ExecutionPlanMetricsSet, MetricBuilder};
 use datafusion::physical_plan::stream::RecordBatchStreamAdapter;
 use datafusion::{
@@ -139,8 +139,8 @@ impl ExecutionPlan for PartitionIsolatorExec {
         self
     }
 
-    fn properties(&self) -> &Arc<PlanProperties> {
-        &self.properties
+    fn properties(&self) -> &PlanProperties {
+        self.properties.as_ref()
     }
 
     fn children(&self) -> Vec<&Arc<dyn ExecutionPlan>> {

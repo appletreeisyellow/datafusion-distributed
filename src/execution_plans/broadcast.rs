@@ -129,8 +129,8 @@ impl ExecutionPlan for BroadcastExec {
         self
     }
 
-    fn properties(&self) -> &Arc<PlanProperties> {
-        &self.properties
+    fn properties(&self) -> &PlanProperties {
+        self.properties.as_ref()
     }
 
     fn children(&self) -> Vec<&Arc<dyn ExecutionPlan>> {
@@ -177,7 +177,7 @@ impl ExecutionPlan for BroadcastExec {
                 while let Some(msg) = stream.next().await {
                     match msg {
                         Ok(record_batch) => {
-                            let reservation = mem_consumer.clone_with_new_id().register(&pool);
+                            let mut reservation = mem_consumer.clone_with_new_id().register(&pool);
                             reservation.grow(record_batch.get_array_memory_size());
                             queue.push(Ok((record_batch, Arc::new(reservation))));
                         }

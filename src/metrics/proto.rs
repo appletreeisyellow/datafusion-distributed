@@ -248,11 +248,6 @@ pub fn df_metric_to_proto(metric: Arc<Metric>) -> Result<pb::Metric, DataFusionE
             partition,
             labels,
         }),
-        MetricValue::OutputBatches(count) => Ok(pb::Metric {
-            value: Some(pb::metric::Value::OutputBatches(pb::OutputBatches { value: count.value() as u64 })),
-            partition,
-            labels,
-        }),
         MetricValue::PruningMetrics { name, pruning_metrics } => Ok(pb::Metric {
             value: Some(pb::metric::Value::PruningMetrics(pb::NamedPruningMetrics {
                 name: name.to_string(),
@@ -409,7 +404,10 @@ pub fn metric_proto_to_df(metric: pb::Metric) -> Result<Arc<Metric>, DataFusionE
             let count = Count::new();
             count.add(output_batches.value as usize);
             Ok(Arc::new(Metric::new_with_labels(
-                MetricValue::OutputBatches(count),
+                MetricValue::Count {
+                    name: Cow::Borrowed("output_batches"),
+                    count,
+                },
                 partition,
                 labels,
             )))
@@ -429,8 +427,8 @@ pub fn metric_proto_to_df(metric: pb::Metric) -> Result<Arc<Metric>, DataFusionE
         }
         Some(pb::metric::Value::Ratio(named_ratio)) => {
             let ratio_metrics = RatioMetrics::new();
-            ratio_metrics.set_part(named_ratio.part as usize);
-            ratio_metrics.set_total(named_ratio.total as usize);
+            ratio_metrics.add_part(named_ratio.part as usize);
+            ratio_metrics.add_total(named_ratio.total as usize);
             Ok(Arc::new(Metric::new_with_labels(
                 MetricValue::Ratio {
                     name: Cow::Owned(named_ratio.name),
@@ -673,9 +671,6 @@ mod tests {
                     );
                 }
                 (MetricValue::OutputBytes(orig), MetricValue::OutputBytes(rt)) => {
-                    assert_eq!(orig.value(), rt.value());
-                }
-                (MetricValue::OutputBatches(orig), MetricValue::OutputBatches(rt)) => {
                     assert_eq!(orig.value(), rt.value());
                 }
                 (
@@ -1073,7 +1068,10 @@ mod tests {
         count.add(42);
         let labels = vec![Label::new("operator", "filter")];
         metrics_set.push(Arc::new(Metric::new_with_labels(
-            MetricValue::OutputBatches(count),
+            MetricValue::Count {
+                name: Cow::Borrowed("output_batches"),
+                count,
+            },
             Some(1),
             labels,
         )));
@@ -1102,8 +1100,8 @@ mod tests {
     fn test_ratio_metrics_roundtrip() {
         let mut metrics_set = MetricsSet::new();
         let ratio_metrics = RatioMetrics::new();
-        ratio_metrics.set_part(75);
-        ratio_metrics.set_total(100);
+        ratio_metrics.add_part(75);
+        ratio_metrics.add_total(100);
         let labels = vec![Label::new("type", "cache_hit")];
         metrics_set.push(Arc::new(Metric::new_with_labels(
             MetricValue::Ratio {

@@ -3,7 +3,7 @@ use datafusion::physical_plan::PlanProperties;
 use std::sync::Arc;
 
 pub(super) fn scale_partitioning_props(
-    props: &Arc<PlanProperties>,
+    props: &PlanProperties,
     f: impl FnOnce(usize) -> usize,
 ) -> Arc<PlanProperties> {
     Arc::new(PlanProperties::new(

@@ -16,18 +16,23 @@ use crate::{
     DISTRIBUTED_DATAFUSION_TASK_ID_LABEL, DistributedConfig, DistributedTaskContext,
     DistributedWorkUnitFeedContext, WorkerResolver, get_distributed_channel_resolver,
 };
+use datafusion::catalog::memory::DataSourceExec;
 use datafusion::common::HashMap;
 use datafusion::common::instant::Instant;
 use datafusion::common::runtime::JoinSet;
 use datafusion::common::tree_node::{Transformed, TreeNode, TreeNodeRecursion};
 use datafusion::common::{Result, exec_err, internal_err};
 use datafusion::common::{exec_datafusion_err, internal_datafusion_err};
+use datafusion::datasource::physical_plan::FileScanConfig;
 use datafusion::error::DataFusionError;
 use datafusion::execution::{SendableRecordBatchStream, TaskContext};
-use datafusion::physical_expr_common::metrics::MetricsSet;
+use datafusion::physical_expr::expressions::Column;
+use datafusion::physical_expr::projection::{ProjectionExpr, ProjectionExprs};
+use datafusion::physical_plan::metrics::MetricsSet;
 use datafusion::physical_plan::metrics::{
     Count, ExecutionPlanMetricsSet, Label, MetricBuilder, MetricValue, Time,
 };
+use datafusion::physical_plan::projection::ProjectionExec;
 use datafusion::physical_plan::stream::RecordBatchReceiverStreamBuilder;
 use datafusion::physical_plan::{DisplayAs, DisplayFormatType, ExecutionPlan, PlanProperties};
 use datafusion_proto::physical_plan::{AsExecutionPlan, PhysicalExtensionCodec};
@@ -241,7 +246,7 @@ impl ExecutionPlan for DistributedExec {
         self
     }
 
-    fn properties(&self) -> &Arc<PlanProperties> {
+    fn properties(&self) -> &PlanProperties {
         self.plan.properties()
     }
 
@@ -353,8 +358,9 @@ impl<'a> CoordinatorToWorkerTaskSpawner<'a> {
             return internal_err!("Plan is not set for stage {}", stage.num);
         };
 
+        let serialized_plan = normalize_file_scan_projection_for_proto(Arc::clone(plan))?;
         let plan_proto =
-            PhysicalPlanNode::try_from_physical_plan(Arc::clone(plan), codec)?.encode_to_vec();
+            PhysicalPlanNode::try_from_physical_plan(serialized_plan, codec)?.encode_to_vec();
 
         Ok(Self {
             plan,
@@ -614,6 +620,82 @@ impl<'a> CoordinatorToWorkerTaskSpawner<'a> {
         });
         Ok(())
     }
+}
+
+fn normalize_file_scan_projection_for_proto(
+    plan: Arc<dyn ExecutionPlan>,
+) -> Result<Arc<dyn ExecutionPlan>> {
+    let transformed = plan.transform_up(|plan| {
+        let Some(data_source_exec) = plan.as_any().downcast_ref::<DataSourceExec>() else {
+            return Ok(Transformed::no(plan));
+        };
+        let Some(file_scan) = data_source_exec
+            .data_source()
+            .as_any()
+            .downcast_ref::<FileScanConfig>()
+        else {
+            return Ok(Transformed::no(plan));
+        };
+        let Some(projection_exprs) = &file_scan.projection_exprs else {
+            return Ok(Transformed::no(plan));
+        };
+
+        let mut original_projection = Vec::with_capacity(projection_exprs.as_ref().len());
+        for projection_expr in projection_exprs.as_ref() {
+            let Some(column) = projection_expr.expr.as_any().downcast_ref::<Column>() else {
+                return Ok(Transformed::no(plan));
+            };
+            original_projection.push((column.index(), projection_expr.alias.clone()));
+        }
+
+        let original_indices = original_projection
+            .iter()
+            .map(|(idx, _)| *idx)
+            .collect::<Vec<_>>();
+        let mut proto_indices = original_indices.clone();
+        proto_indices.sort_unstable();
+        proto_indices.dedup();
+
+        if original_indices == proto_indices {
+            return Ok(Transformed::no(plan));
+        }
+
+        let mut normalized_file_scan = file_scan.clone();
+        normalized_file_scan.projection_exprs = Some(ProjectionExprs::from_indices(
+            &proto_indices,
+            file_scan.table_schema.table_schema(),
+        ));
+        let normalized_scan = DataSourceExec::from_data_source(normalized_file_scan);
+        let normalized_scan_schema = normalized_scan.schema();
+        let proto_index_positions = proto_indices
+            .iter()
+            .enumerate()
+            .map(|(new_idx, old_idx)| (*old_idx, new_idx))
+            .collect::<HashMap<_, _>>();
+
+        let restoring_projection = original_projection
+            .iter()
+            .map(|(old_idx, alias)| {
+                let input_idx = *proto_index_positions.get(old_idx).ok_or_else(|| {
+                    internal_datafusion_err!(
+                        "Missing normalized projection index {old_idx} while preparing FileScanConfig for protobuf"
+                    )
+                })?;
+                let input_name = normalized_scan_schema.field(input_idx).name();
+                Ok(ProjectionExpr {
+                    expr: Arc::new(Column::new(input_name, input_idx)),
+                    alias: alias.clone(),
+                })
+            })
+            .collect::<Result<Vec<_>>>()?;
+
+        Ok(Transformed::yes(Arc::new(ProjectionExec::try_new(
+            restoring_projection,
+            normalized_scan,
+        )?)))
+    })?;
+
+    Ok(transformed.data)
 }
 
 /// DataFusion metrics system is pretty limited from an API standpoint. This intermediate struct
