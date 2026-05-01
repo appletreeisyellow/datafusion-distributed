@@ -11,7 +11,7 @@ datafusion-distributed = { path = "..", features = [
   "system-metrics",
 ] }
 tokio = { version = "1.48", features = ["full"] }
-parquet = { version = "=57.0.0" }
+parquet = { version = "57.3.0" }
 structopt = { version = "0.3.26" }
 log = "0.4.27"
 serde = "1.0.219"
@@ -20,7 +20,7 @@ env_logger = "0.11.8"
 async-trait = "0.1.89"
 futures = "0.3.31"
 url = "2.5.7"
-arrow = { version = "=57.0.0", features = ["test_utils"] }
+arrow = { version = "57.3.0", features = ["test_utils"] }
 tonic = { version = "0.14.1", features = ["transport"] }
 reqwest = "0.12"
 zip = "6.0"

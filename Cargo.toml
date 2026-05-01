@@ -23,9 +23,9 @@ datafusion = { workspace = true, features = [
   "datetime_expressions",
 ] }
 datafusion-proto = { workspace = true }
-arrow-flight = "=57.0.0"
-arrow-select = "=57.0.0"
-arrow-ipc = { version = "=57.0.0", features = ["zstd"] }
+arrow-flight = "57.3.0"
+arrow-select = "57.3.0"
+arrow-ipc = { version = "57.3.0", features = ["zstd"] }
 async-trait = "0.1.89"
 tokio = { version = "1.48", features = ["full"] }
 tonic = { version = "0.14.1", features = ["transport"] }
@@ -53,8 +53,8 @@ tonic-prost = "0.14.2"
 
 # integration_tests deps
 insta = { version = "1.46.0", features = ["filters"], optional = true }
-parquet = { version = "=57.0.0", optional = true }
-arrow = { version = "=57.0.0", optional = true, features = ["test_utils"] }
+parquet = { version = "57.3.0", optional = true }
+arrow = { version = "57.3.0", optional = true, features = ["test_utils"] }
 hyper-util = { version = "0.1.16", optional = true }
 
 [features]
@@ -77,8 +77,8 @@ sysinfo = ["dep:sysinfo"]
 datafusion-distributed-benchmarks = { path = "benchmarks" }
 structopt = "0.3"
 insta = { version = "1.46.0", features = ["filters"] }
-parquet = "=57.0.0"
-arrow = { version = "=57.0.0", features = ["test_utils"] }
+parquet = "57.3.0"
+arrow = { version = "57.3.0", features = ["test_utils"] }
 tokio-stream = { version = "0.1.17", features = ["sync"] }
 hyper-util = "0.1.16"
 pretty_assertions = "1.4"
